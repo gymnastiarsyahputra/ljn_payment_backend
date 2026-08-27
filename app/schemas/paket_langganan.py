@@ -9,6 +9,12 @@ class PaketLanggananBase(BaseModel):
     harga_bulanan: Decimal
     deskripsi: Optional[str] = None
 
+class PaketLanggananUpdate(BaseModel):
+    nama_paket: Optional[str] = None
+    kecepatan: Optional[str] = None
+    harga_bulanan: Optional[Decimal] = None
+    deskripsi: Optional[str] = None
+    
 # Schema untuk request saat CREATE (POST)
 class PaketLanggananCreate(PaketLanggananBase):
     pass

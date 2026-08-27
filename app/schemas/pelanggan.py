@@ -9,6 +9,7 @@ class PelangganBase(BaseModel):
     alamat: Optional[str] = None
     id_paket: Optional[int] = None
     status_langganan: str = "aktif"
+    telegram_chat_id: Optional[str] = None
 
 class PelangganCreate(PelangganBase):
     pass
@@ -20,6 +21,7 @@ class PelangganUpdate(BaseModel):
     alamat: Optional[str] = None
     id_paket: Optional[int] = None
     status_langganan: Optional[str] = None
+    telegram_chat_id: Optional[str] = None
 
 class PelangganResponse(PelangganBase):
     id: int

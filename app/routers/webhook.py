@@ -7,6 +7,8 @@ from app.models.transaksi import Transaksi
 from app.models.tagihan import Tagihan
 from app.models.webhook_log import WebhookLog
 from app.services.payment_gateway import verify_signature
+from app.models.pelanggan import Pelanggan
+from app.services.telegram_service import kirim_pesan_telegram
 
 router = APIRouter(
     prefix="/webhook",
@@ -69,6 +71,18 @@ async def midtrans_webhook(request: Request, db: Session = Depends(get_db)):
         tagihan = db.query(Tagihan).filter(Tagihan.id == transaksi.id_tagihan).first()
         if tagihan:
             tagihan.status = "lunas"
+
+
+            pelanggan = db.query(Pelanggan).filter(Pelanggan.id == tagihan.id_pelanggan).first()
+            if pelanggan and pelanggan.telegram_chat_id:
+                pesan = (
+                    f"✅ <b>Pembayaran Berhasil</b>\n\n"
+                    f"Halo {pelanggan.nama},\n"
+                    f"Pembayaran WiFi Anda periode {tagihan.periode_bulan}/{tagihan.periode_tahun} "
+                    f"sebesar Rp{int(transaksi.jumlah_dibayar):,} telah kami terima.\n\n"
+                    f"Terima kasih telah menggunakan layanan LJN MUBA."
+                )
+                kirim_pesan_telegram(pelanggan.telegram_chat_id, pesan)
 
     db.commit()
 

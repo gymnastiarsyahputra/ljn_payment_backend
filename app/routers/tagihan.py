@@ -8,6 +8,9 @@ from app.models.pelanggan import Pelanggan
 from app.models.paket_langganan import PaketLangganan
 from app.schemas.tagihan import TagihanCreate, TagihanResponse
 from app.dependencies.auth import get_current_admin
+from app.models.pelanggan import Pelanggan as PelangganModel
+from datetime import datetime
+from app.services.telegram_service import kirim_pesan_telegram
 
 router = APIRouter(
     prefix="/tagihan",
@@ -53,6 +56,35 @@ def create_tagihan(
     db.refresh(new_tagihan)
     return new_tagihan
 
+@router.post("/{tagihan_id}/kirim-invoice")
+def kirim_invoice(
+    tagihan_id: int,
+    db: Session = Depends(get_db),
+    current_admin: dict = Depends(get_current_admin)
+):
+    tagihan = db.query(Tagihan).filter(Tagihan.id == tagihan_id).first()
+    if not tagihan:
+        raise HTTPException(status_code=404, detail="Tagihan tidak ditemukan")
+
+    pelanggan = db.query(Pelanggan).filter(Pelanggan.id == tagihan.id_pelanggan).first()
+    if not pelanggan.telegram_chat_id:
+        raise HTTPException(status_code=400, detail="Pelanggan belum memiliki Telegram Chat ID")
+
+    pesan = (
+        f"📄 <b>Tagihan WiFi</b>\n\n"
+        f"Halo {pelanggan.nama},\n"
+        f"Tagihan periode {tagihan.periode_bulan}/{tagihan.periode_tahun}:\n"
+        f"Jumlah: Rp{int(tagihan.jumlah_tagihan):,}\n"
+        f"Jatuh Tempo: {tagihan.tanggal_jatuh_tempo}\n\n"
+        f"Silakan hubungi admin untuk mendapatkan link pembayaran."
+    )
+    result = kirim_pesan_telegram(pelanggan.telegram_chat_id, pesan)
+
+    if not result or not result.get("ok"):
+        raise HTTPException(status_code=502, detail="Gagal mengirim pesan ke Telegram")
+
+    return {"status": "ok", "message": "Invoice berhasil dikirim"}
+
 
 @router.get("/", response_model=List[TagihanResponse])
 def get_all_tagihan(
@@ -61,6 +93,34 @@ def get_all_tagihan(
 ):
     return db.query(Tagihan).all()
 
+@router.get("/cek/{no_hp}")
+def cek_status_tagihan(no_hp: str, db: Session = Depends(get_db)):
+    pelanggan = db.query(PelangganModel).filter(PelangganModel.no_hp == no_hp).first()
+    if not pelanggan:
+        raise HTTPException(status_code=404, detail="Nomor HP tidak terdaftar")
+
+    now = datetime.now()
+    tagihan_bulan_ini = db.query(Tagihan).filter(
+        Tagihan.id_pelanggan == pelanggan.id,
+        Tagihan.periode_bulan == now.month,
+        Tagihan.periode_tahun == now.year
+    ).first()
+
+    if not tagihan_bulan_ini:
+        return {
+            "nama": pelanggan.nama,
+            "status": "belum_ada_tagihan",
+            "pesan": "Tagihan bulan ini belum dibuat oleh admin"
+        }
+
+    return {
+        "nama": pelanggan.nama,
+        "periode_bulan": tagihan_bulan_ini.periode_bulan,
+        "periode_tahun": tagihan_bulan_ini.periode_tahun,
+        "jumlah_tagihan": tagihan_bulan_ini.jumlah_tagihan,
+        "tanggal_jatuh_tempo": tagihan_bulan_ini.tanggal_jatuh_tempo,
+        "status": tagihan_bulan_ini.status
+    }
 
 @router.get("/{tagihan_id}", response_model=TagihanResponse)
 def get_tagihan(
